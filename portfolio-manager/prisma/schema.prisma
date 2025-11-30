@@ -1,0 +1,199 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+generator prismaClient {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id                String             @id @default(cuid())
+  email             String             @unique
+  name              String?
+  emailVerified     DateTime?          @map("email_verified")
+  image             String?
+  password          String?
+  createdAt         DateTime           @default(now()) @map("created_at")
+  updatedAt         DateTime           @updatedAt @map("updated_at")
+  accounts          Account[]
+  portfolioVersions PortfolioVersion[]
+  sessions          Session[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model PortfolioVersion {
+  id                String              @id @default(cuid())
+  userId            String              @map("user_id")
+  versionNumber     Int                 @map("version_number")
+  versionName       String              @map("version_name")
+  notes             String?
+  isSnapshot        Boolean             @default(false) @map("is_snapshot")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+  assetValueHistory AssetValueHistory[]
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stockHoldings     StockHolding[]
+
+  @@unique([userId, versionNumber])
+  @@index([userId])
+  @@index([createdAt])
+  @@map("portfolio_versions")
+}
+
+model StockHolding {
+  id                 String           @id @default(cuid())
+  portfolioVersionId String           @map("portfolio_version_id")
+  stockCode          String           @map("stock_code")
+  stockName          String           @map("stock_name")
+  quantity           Decimal          @db.Decimal(15, 4)
+  category           String           @default("其他")
+  costBasis          Decimal?         @map("cost_basis") @db.Decimal(15, 4)
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+  country            String           @default("CN")
+  market             ExchangeMarket   @default(SSE)
+  currency           StockCurrency    @default(CNY)
+  portfolioVersion   PortfolioVersion @relation(fields: [portfolioVersionId], references: [id], onDelete: Cascade)
+
+  @@unique([portfolioVersionId, stockCode, market])
+  @@index([portfolioVersionId])
+  @@index([stockCode])
+  @@index([market])
+  @@index([category])
+  @@map("stock_holdings")
+}
+
+model StockPriceHistory {
+  id         String         @id @default(cuid())
+  stockCode  String         @map("stock_code")
+  date       DateTime       @db.Date
+  openPrice  Decimal?       @map("open_price") @db.Decimal(10, 4)
+  closePrice Decimal?       @map("close_price") @db.Decimal(10, 4)
+  highPrice  Decimal?       @map("high_price") @db.Decimal(10, 4)
+  lowPrice   Decimal?       @map("low_price") @db.Decimal(10, 4)
+  volume     BigInt?
+  dataSource String?        @map("data_source")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  market     ExchangeMarket @default(SSE) @map("market")
+  currency   StockCurrency  @default(CNY)
+
+  @@unique([stockCode, market, date])
+  @@index([stockCode])
+  @@index([market])
+  @@index([date])
+  @@map("stock_price_history")
+}
+
+model StockSearchCache {
+  id          String          @id @default(cuid())
+  searchQuery String          @map("search_query")
+  results     Json
+  resultCount Int             @map("result_count")
+  expiredAt   DateTime        @map("expired_at")
+  createdAt   DateTime        @default(now()) @map("created_at")
+  market      ExchangeMarket? @map("market")
+
+  @@unique([searchQuery, market])
+  @@index([searchQuery])
+  @@index([market])
+  @@index([expiredAt])
+  @@map("stock_search_cache")
+}
+
+model StockBasicInfo {
+  id           String         @id @default(cuid())
+  symbol       String         @unique
+  name         String         @map("name")
+  market       ExchangeMarket @default(SSE)
+  exchange     String?
+  country      String
+  currency     StockCurrency  @default(CNY)
+  sector       String?
+  industry     String?
+  marketCap    BigInt?        @map("market_cap")
+  description  String?
+  listedDate   DateTime?      @map("listed_date")
+  delistedDate DateTime?      @map("delisted_date")
+  isActive     Boolean        @default(true) @map("is_active")
+  website      String?
+  logo         String?
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  @@index([symbol])
+  @@index([market])
+  @@index([sector])
+  @@index([isActive])
+  @@map("stock_basic_info")
+}
+
+model AssetValueHistory {
+  id                 String           @id @default(cuid())
+  portfolioVersionId String           @map("portfolio_version_id")
+  totalValue         Decimal          @map("total_value") @db.Decimal(15, 4)
+  calculationDate    DateTime         @default(now()) @map("calculation_date")
+  holdingsCount      Int              @default(0) @map("holdings_count")
+  portfolioVersion   PortfolioVersion @relation(fields: [portfolioVersionId], references: [id], onDelete: Cascade)
+
+  @@index([portfolioVersionId])
+  @@index([calculationDate])
+  @@map("asset_value_history")
+}
+
+enum ExchangeMarket {
+  SSE
+  SZSE
+  BSE
+  NYSE
+  NASDAQ
+  NYSEAM
+  OTCQX
+  OTCQB
+  PINK
+  HKEX
+}
+
+enum StockCurrency {
+  CNY
+  USD
+  HKD
+  EUR
+  JPY
+}
